@@ -1,4 +1,3 @@
-
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import logging
 from .request import Request
@@ -22,21 +21,38 @@ class CloudBerryServer:
             sys_version = ""
 
             def _dispatch(self):
+
+                # 1. Read Content-Length
                 try:
                     content_length = int(self.headers.get("Content-Length", "0"))
+
                 except ValueError:
-                    self._send_response(Response.json({"error": "Invalid Content-Length"}, 400))
+                    self._send_response(
+                        Response.json(
+                            {"error": "Invalid Content-Length"},
+                            400
+                        )
+                    )
                     return
 
+                # 2. Validate request body size
                 if content_length < 0 or content_length > max_body_size:
-                    self._send_response(Response.json({"error": "Request body too large"}, 413))
+                    self._send_response(
+                        Response.json(
+                            {"error": "Request body too large"},
+                            413
+                        )
+                    )
                     return
 
+                # 3. Read request body
                 body = (
                     self.rfile.read(content_length)
-                    if content_length else b""
+                    if content_length
+                    else b""
                 )
 
+                # 4. Create Request object
                 request = Request(
                     method=self.command,
                     target=self.path,
@@ -44,30 +60,32 @@ class CloudBerryServer:
                     body=body
                 )
 
-                handler, allowed = router.resolve(
+                # 5. Resolve route
+                handler, route_data = router.resolve(
                     request.method,
                     request.path
                 )
 
+                # 6. Handle 404 and 405
                 if handler is None:
-
-                    if allowed:
-                        response = Response(
-                            body=b'{"error":"Method not allowed"}',
-                            status_code=405,
-                            headers={
-                                "Content-Type": "application/json",
-                                "Allow": ", ".join(allowed)
-                            }
+                    if route_data:
+                        response = Response.json(
+                            {"error": "Method not allowed"},
+                            405
                         )
+                        response.headers["Allow"] = ", ".join(route_data)
                     else:
                         response = Response.json(
-                            {"error": "Route not found"}, 404
+                            {"error": "Route not found"},
+                            404
                         )
-
                     self._send_response(response)
                     return
 
+                # 7. Assign dynamic path parameters
+                request.path_params = route_data
+
+                # 8. Execute endpoint handler
                 try:
                     result = handler(request)
                     response = Response.from_result(result)
@@ -78,15 +96,28 @@ class CloudBerryServer:
                         request.method,
                         request.path
                     )
-                    response = Response.json({"error": "Internal server error"}, 500)
 
+                    response = Response.json(
+                        {"error": "Internal server error"},
+                        500
+                    )
+
+                # 9. Send HTTP response
                 self._send_response(response)
 
+            # Send HTTP response
             def _send_response(self, response):
                 self.send_response(response.status_code)
                 headers = dict(response.headers)
-                headers.setdefault("Content-Length", str(len(response.body)))
-                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault(
+                    "Content-Length",
+                    str(len(response.body))
+                )
+
+                headers.setdefault(
+                    "X-Content-Type-Options",
+                    "nosniff"
+                )
 
                 for name, value in headers.items():
                     self.send_header(name, value)
@@ -96,6 +127,7 @@ class CloudBerryServer:
                 if self.command != "HEAD" and response.body:
                     self.wfile.write(response.body)
 
+            # HTTP methods
             def do_GET(self):
                 self._dispatch()
 
@@ -117,6 +149,7 @@ class CloudBerryServer:
             def do_OPTIONS(self):
                 self._dispatch()
 
+            # Logging
             def log_message(self, format_string, *args):
                 logger.info(
                     "%s - %s",
@@ -126,10 +159,21 @@ class CloudBerryServer:
 
         return Handler
 
+    # Start server
     def start(self):
+
         handler = self._create_handler_class()
-        self._server = ThreadingHTTPServer((self.host, self.port),handler)
-        logger.info("CloudBerry started at http://%s:%s",self.host,self.port)
+
+        self._server = ThreadingHTTPServer(
+            (self.host, self.port),
+            handler
+        )
+
+        logger.info(
+            "CloudBerry started at http://%s:%s",
+            self.host,
+            self.port
+        )
 
         try:
             self._server.serve_forever()
@@ -138,8 +182,11 @@ class CloudBerryServer:
             logger.info("Shutdown requested")
 
         finally:
-            self.stop()
+            self._server.server_close()
+            self._server = None
+            logger.info("Server stopped")
 
+    # Stop server from another thread
     def stop(self):
 
         if self._server is not None:

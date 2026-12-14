@@ -135,6 +135,169 @@ Common methods:
 
 The prototype currently supports a limited method set. Automatic `HEAD` and `OPTIONS` behavior, custom methods, and complete protocol compliance are target features, not guarantees of the prototype.
 
+## Dynamic Routing
+
+Dynamic routing allows you to create endpoints with variable URL segments. You can use it when you need to access a specific resource using its ID or another identifier.
+
+### 1. Define a dynamic route
+
+Use curly braces `{}` to define a dynamic parameter in the route path.
+
+```python
+@app.endpoint("GET", "/students/{id}")
+def get_student(request: Request):
+    student_id = request.path_params["id"]
+
+    return {
+        "student_id": student_id
+    }
+```
+
+### 2. Access the route parameter
+
+Use `request.path_params` to access dynamic parameters.
+
+For example, requesting:
+
+```http
+GET /students/101
+```
+
+Returns:
+
+```json
+{
+    "student_id": "101"
+}
+```
+
+**Important:**
+- Route parameters are returned as strings.
+- Use `int()` when you need an integer value.
+- Use dictionary access syntax, such as `request.path_params["id"]`.
+
+### 3. Multiple dynamic parameters
+
+You can define multiple dynamic parameters in one route.
+
+```python
+@app.endpoint("GET", "/students/{student_id}/courses/{course_id}")
+def get_student_course(request: Request):
+    student_id = request.path_params["student_id"]
+    course_id = request.path_params["course_id"]
+
+    return {
+        "student_id": student_id,
+        "course_id": course_id
+    }
+```
+
+Example request:
+
+```http
+GET /students/101/courses/5
+```
+
+Response:
+
+```json
+{
+    "student_id": "101",
+    "course_id": "5"
+}
+```
+
+## Query Parameters
+
+Query parameters allow you to pass additional information through the URL without defining it in the route path.
+
+They are commonly used for searching, filtering, sorting, and pagination.
+
+### 1. Define an endpoint with query parameters
+
+Use `request.query()` to retrieve a query parameter.
+
+```python
+@app.endpoint("GET", "/students")
+def list_students(request: Request):
+    name = request.query("name", "All Students")
+
+    return {
+        "name": name
+    }
+```
+
+### 2. Send query parameters
+
+Example request:
+
+```http
+GET /students?name=Rakib
+```
+
+Response:
+
+```json
+{
+    "name": "Rakib"
+}
+```
+
+The second argument of `request.query()` is the default value. It is returned when the requested parameter does not exist.
+
+For example:
+
+```python
+name = request.query("name", "Unknown")
+```
+
+If the URL does not contain a `name` parameter, the value will be `"Unknown"`.
+
+### 3. Multiple query parameters
+
+You can retrieve multiple query parameters from the same URL.
+
+```python
+@app.endpoint("GET", "/students")
+def search_students(request: Request):
+    name = request.query("name", "")
+    department = request.query("department", "")
+    page = int(request.query("page", "1"))
+
+    return {
+        "name": name,
+        "department": department,
+        "page": page
+    }
+```
+
+Example request:
+
+```http
+GET /students?name=Rakib&department=CST&page=2
+```
+
+Response:
+
+```json
+{
+    "name": "Rakib",
+    "department": "CST",
+    "page": 2
+}
+```
+
+### Dynamic Routing vs Query Parameters
+
+| Feature | Dynamic Routing | Query Parameters |
+|---|---|---|
+| Purpose | Identify a specific resource | Filter or customize a request |
+| URL example | `/students/101` | `/students?name=Rakib` |
+| Access method | `request.path_params["id"]` | `request.query("name")` |
+| Defined in | Route path | URL query string |
+
+**Note:** Dynamic routing and query parameters are supported by the current CloudBerry prototype. Query parameter values and route parameters are strings by default, so convert and validate them when necessary.
+
 ## Documentation
 
 Start with [`docs/index.md`](docs/index.md). The guides explain the intended API and clearly label planned features. See [`TASK.md`](TASK.md), [`FEATURES_LIST.md`](FEATURES_LIST.md), and [`FOLDER_STRUCTURE.md`](FOLDER_STRUCTURE.md) for implementation planning.
