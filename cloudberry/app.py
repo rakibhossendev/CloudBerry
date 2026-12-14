@@ -20,10 +20,5 @@ class CloudBerry:
         return decorator
 
     def run(self, host: str = "127.0.0.1", port: int = 8000):
-        server = CloudBerryServer(
-            self,
-            host=host,
-            port=port
-        )
-
+        server = CloudBerryServer(self, host=host, port=port)
         server.start()

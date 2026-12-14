@@ -13,9 +13,9 @@ class Route:
 
 class Router:
     def __init__(self):
-        self._routes: dict[tuple[str, str], Route] = {}  # need asked
+        self._routes: dict[tuple[str, str], Route] = {}  
 
-    @property  # need asked
+    @property  
     def routes(self):
         return tuple(self._routes.values())
 

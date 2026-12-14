@@ -55,6 +55,4 @@ class Response:
         if result is None:
             return cls(status_code=204)
 
-        raise TypeError(
-            f"Unsupported response: {type(result).__name__}"
-        )
+        raise TypeError(f"Unsupported response: {type(result).__name__}")
