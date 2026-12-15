@@ -22,8 +22,11 @@ CloudBerry aims to make backend development clear, flexible, and safe. It is pla
 | `CloudBerry` application and `endpoint(method, path)` concept | Prototype |
 | Basic route registry and exact matching | Prototype |
 | Basic Request and Response objects | Draft / prototype |
+| Modular routers (`Router`, `include_router`, prefixes, duplicate checks) | Prototype |
+| Dynamic route parameters (`{param}` segments) | Prototype |
+| Route groups (routers included under a prefix) | Prototype |
+| Route, prefix and router validation with typed exceptions | Prototype |
 | ASGI application interface and Uvicorn integration | Planned |
-| Dynamic route parameters and route groups | Planned |
 | Middleware and exception registry | Planned |
 | Validation and dependency injection | Planned |
 | SQLAlchemy and Alembic integration | Planned |
@@ -207,6 +210,127 @@ Response:
 }
 ```
 
+## Modular Routers
+
+A `Router` is a reusable group of routes. Define endpoints on a router the same way
+you define them on the app, then include the router into the app with a prefix.
+The prefix is joined with every route path in that router.
+
+### 1. Define a router
+
+```python
+from cloudberry import CloudBerry, Router
+
+app = CloudBerry()
+router = Router()
+
+
+@router.endpoint("GET", "/")
+def home(request):
+    return {"message": "Hello"}
+
+
+@router.endpoint("POST", "/")
+def create_user(request):
+    return {"message": "User created"}
+```
+
+### 2. Include the router with a prefix
+
+```python
+app.include_router(router, prefix="/users")
+```
+
+The registered paths become:
+
+| Router path | Prefix | Final path |
+|---|---|---|
+| `/` | `/users` | `/users` |
+| `/` | `/users/` | `/users` (trailing slash is normalized) |
+| `/items` | `/api/v1` | `/api/v1/items` |
+| `/{id}` | `/users` | `/users/{id}` (dynamic routing still works) |
+
+`prefix=""` and `prefix="/"` are equivalent and leave paths unchanged.
+
+### 3. Include a router directly in app.py
+
+```python
+# app.py
+from cloudberry import CloudBerry, Router
+
+app = CloudBerry()
+
+router = Router()
+
+
+@router.endpoint("GET", "/status")
+def status(request):
+    return {"status": "ok"}
+
+
+app.include_router(router, prefix="/health")
+```
+
+### 4. Include routers through a separate register.py
+
+```python
+# register.py
+from Test.router.students import router as student_router
+
+
+def register_routes(app):
+    app.include_router(student_router, prefix="/api/v1")
+```
+
+```python
+# app.py
+from cloudberry import CloudBerry
+from register import register_routes
+
+app = CloudBerry()
+register_routes(app)
+```
+
+A runnable version of both styles lives in `Test/app.py` and `Test/register.py`.
+
+### 5. Supported HTTP methods
+
+`Router.endpoint()` accepts the same methods as `app.endpoint()`:
+`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`.
+Methods are case-insensitive (`"get"` is stored as `GET`).
+
+### 6. Validation and exceptions
+
+Registration never fails silently. Invalid input raises immediately:
+
+| Exception | Raised when |
+|---|---|
+| `RoutingError` | Unsupported HTTP method, or path/prefix not starting with `/`, or path/prefix containing `?`/`#` |
+| `DuplicateRouteError` | The same `method + path` is registered twice (in a router, or already on the app) |
+| `InvalidPrefixError` | Prefix is not a string, does not start with `/`, or contains `?`/`#` |
+| `InvalidRouterError` | `include_router()` receives something that is not a `Router` |
+| `DuplicateRouterError` | The same router object is included more than once (any prefix) |
+
+```python
+from cloudberry import DuplicateRouteError, DuplicateRouterError
+
+try:
+    app.include_router(router, prefix="/users")
+except DuplicateRouteError as error:
+    print(error)   # e.g. "Route already registered on app: GET /users"
+```
+
+All of these subclass `ValueError` or `TypeError`, so existing
+`except ValueError:` / `except TypeError:` code keeps working.
+
+**Rules:**
+
+- Duplicate routes always raise — a route is never silently overwritten.
+- A failed `include_router()` call registers **nothing** (all routes are checked
+  before any of them are added).
+- Including the same router object twice raises `DuplicateRouterError`, even with
+  different prefixes.
+
 ## Query Parameters
 
 Query parameters allow you to pass additional information through the URL without defining it in the route path.
@@ -297,6 +421,20 @@ Response:
 | Defined in | Route path | URL query string |
 
 **Note:** Dynamic routing and query parameters are supported by the current CloudBerry prototype. Query parameter values and route parameters are strings by default, so convert and validate them when necessary.
+
+## Testing
+
+The automated test suite uses the standard library `unittest` (no extra
+dependencies). Run it from the repository root:
+
+```bash
+python3 -m unittest discover -s tests -t . -v
+```
+
+The suite covers route, prefix and router validation, duplicate route and
+duplicate router errors, prefix joining, dynamic routes under a prefix, both
+router inclusion styles, and regression checks for the original routing
+behavior (all HTTP methods, 404/405 responses, `Response.from_result`).
 
 ## Documentation
 
