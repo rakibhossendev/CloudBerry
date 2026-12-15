@@ -89,3 +89,5 @@ class Router:
                 return route.handler, params
 
         return None, sorted(set(allowed_methods))
+
+    # Add Router features
