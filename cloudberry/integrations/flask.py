@@ -6,16 +6,30 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-from flask import Flask, g
+from flask import Flask, g, render_template
 from flask import request as flask_request
+from jinja2 import TemplateNotFound
 from werkzeug.exceptions import HTTPException as WerkzeugHTTPException
 
 from ..core.config import CloudBerryConfig
+from ..exceptions.base import CloudBerryError
 from ..exceptions.handlers import ExceptionHandlerRegistry
 from ..http.request import Request
 from ..http.response import Response
 from ..middleware.manager import MiddlewareManager
 from ..routing.route import Route
+
+
+def render_template_html(template_name: str, **context: Any) -> str:
+    """Render a Jinja2 template via Flask's template engine."""
+    if not isinstance(template_name, str) or not template_name:
+        raise ValueError("template_name must be a non-empty string")
+    try:
+        return render_template(template_name, **context)
+    except TemplateNotFound as exc:
+        raise CloudBerryError(
+            f"Template not found: {template_name}"
+        ) from exc
 
 
 class FlaskAdapter:
@@ -27,8 +41,14 @@ class FlaskAdapter:
         config: CloudBerryConfig,
         middleware_manager: MiddlewareManager,
         exception_registry: ExceptionHandlerRegistry,
+        template_folder: str | None = "templates",
+        static_folder: str | None = "static",
     ) -> None:
-        self.flask_app = Flask(import_name)
+        self.flask_app = Flask(
+            import_name,
+            template_folder=template_folder,
+            static_folder=static_folder,
+        )
         self.flask_app.config.update(config.to_flask_config())
         self.config = config
         self.middleware_manager = middleware_manager

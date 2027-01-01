@@ -83,6 +83,20 @@ class Response:
         )
 
     @classmethod
+    def render(
+        cls,
+        template_name: str,
+        status_code: int = 200,
+        headers: Mapping[str, str] | None = None,
+        **context: Any,
+    ) -> Response:
+        """Render an HTML template from the configured ``template_folder``."""
+        from ..integrations.flask import render_template_html
+
+        rendered = render_template_html(template_name, **context)
+        return cls.html(rendered, status_code=status_code, headers=headers)
+
+    @classmethod
     def json(
         cls,
         data: Any,
