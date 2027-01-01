@@ -15,12 +15,14 @@ from cloudberry import (
     Request,
     Response,
     Middleware,
+    Model,
+    View,
     endpoint,
     status,
 )
 ```
 
-## `CloudBerry(import_name="cloudberry", config=None, debug=None, testing=None)`
+## `CloudBerry(import_name="cloudberry", config=None, debug=None, testing=None, template_folder="templates", static_folder="static")`
 
 - `register_module(module_cls)` / `register_modules(modules)`
 - `include_router(router, prefix="")`
@@ -30,6 +32,11 @@ from cloudberry import (
 - `bootstrap()` / `shutdown()`
 - `test_client()`
 - `run(host="127.0.0.1", port=8000, debug=None, **kwargs)`
+
+## `Model` & `View` (MVC)
+
+- `Model.to_dict()` / `Model.from_dict(data)`
+- `View.render(template_name, status_code=200, headers=None, **context)` (also `Response.render(...)`)
 
 ## `Module`
 

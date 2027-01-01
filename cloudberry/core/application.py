@@ -30,6 +30,8 @@ class CloudBerry:
         config: CloudBerryConfig | dict[str, Any] | None = None,
         debug: bool | None = None,
         testing: bool | None = None,
+        template_folder: str | None = "templates",
+        static_folder: str | None = "static",
     ) -> None:
         if isinstance(config, CloudBerryConfig):
             resolved_config = config
@@ -63,6 +65,8 @@ class CloudBerry:
             config=self.config,
             middleware_manager=self._middleware_manager,
             exception_registry=self._exception_registry,
+            template_folder=template_folder,
+            static_folder=static_folder,
         )
         self._standalone_controllers: dict[type[Any], Any] = {}
         self._bootstrapped = False
