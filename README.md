@@ -1,324 +1,61 @@
-# CloudBerry Python
+# CloudBerry
 
-**A modular Python backend framework — target release: v1.0.0**
+**CloudBerry v1.0.0** is a modular, object-oriented Python backend framework built on top of **Flask**.
 
-CloudBerry aims to make backend development clear, flexible, and safe. It is planned as a Python implementation with a separate TypeScript implementation. Both projects will share architectural ideas, but each will use language-appropriate tools.
+Inspired by NestJS's modular architecture and dependency injection, CloudBerry gives Python developers a clean class-based structure (`Module`, `Controller`, `Service`, `Router`, `Middleware`) while delegating HTTP and WSGI infrastructure to Flask and Werkzeug.
 
-> **Project status:** Early prototype and active development. This repository is not yet a production-ready v1.0.0 framework. Some APIs in this documentation describe the target design and are marked as planned. Do not assume a feature is available until it is implemented, tested, and listed as supported in the release notes.
-
-## Goals
-
-- A clear application and routing API.
-- ASGI-based HTTP handling with sync and async endpoint support.
-- Useful Request and Response objects.
-- Middleware, validation, dependency injection, and exception handling.
-- Integration with established database, server, and security libraries.
-- Good tests, documentation, and developer experience.
-
-## Current status
-
-| Area | Status |
-|---|---|
-| `CloudBerry` application and `endpoint(method, path)` concept | Prototype |
-| Basic route registry and exact matching | Prototype |
-| Basic Request and Response objects | Draft / prototype |
-| ASGI application interface and Uvicorn integration | Planned |
-| Dynamic route parameters and route groups | Planned |
-| Middleware and exception registry | Planned |
-| Validation and dependency injection | Planned |
-| SQLAlchemy and Alembic integration | Planned |
-| Test client, CLI, WebSockets, plugins | Planned |
-
-The task and feature documents are the source of truth for implementation progress. A feature must have code, automated tests, and documentation before it can be marked implemented.
-
-## Design direction
-
-CloudBerry will use **ASGI** as its production application interface and integrate with a mature ASGI server such as **Uvicorn**. Python's built-in `http.server` is useful for learning and small experiments, but it is not the production server architecture for CloudBerry v1.0.0.
-
-For SQL databases, the initial integration target is **SQLAlchemy 2.x** with **Alembic** for migrations. CloudBerry will not build a new ORM for v1.0.0. Validation should integrate with a maintained library such as Pydantic rather than duplicating a large validation ecosystem.
-
-## Quick start — current prototype
-
-The following is the development prototype API shown in the project discussions. It is useful for learning route registration and request dispatch. It is **not** the final ASGI API and must not be exposed as a production service.
-
-### 1. Create a project
+## Installation
 
 ```bash
-mkdir cloudberry-demo
-cd cloudberry-demo
-python -m venv .venv
-source .venv/bin/activate
+pip install cloudberry
 ```
 
-On Windows PowerShell, activate the environment with:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-### 2. Add the package files
-
-Create this structure using the prototype source files from the project repository:
-
-```text
-cloudberry-demo/
-├── cloudberry/
-│   ├── __init__.py
-│   ├── app.py
-│   ├── routing.py
-│   ├── request.py
-│   ├── response.py
-│   └── server.py
-└── example.py
-```
-
-The framework source code is not included in this documentation-only pack. Use the matching source revision from the CloudBerry repository. Do not mix prototype files with future ASGI modules.
-
-### 3. Create an application
+## Quick Start
 
 ```python
-# example.py
-from cloudberry import CloudBerry, Request, Response
-
-app = CloudBerry()
+from cloudberry import CloudBerry, Controller, Module, Router, Service, endpoint
 
 
-@app.endpoint("GET", "/")
-def home(request: Request):
-    return Response.html("<h1>Welcome to CloudBerry</h1>")
+class UserService(Service):
+    def get_all(self):
+        return [{"id": 1, "name": "Rakib"}]
 
 
-@app.endpoint("GET", "/hello")
-def hello(request: Request):
-    name = request.query("name", "Developer")
-    return {"message": f"Hello, {name}!"}
+class UserController(Controller):
+    def __init__(self, user_service: UserService):
+        self.user_service = user_service
 
+    @endpoint("GET", "/")
+    def get_users(self, request):
+        return self.user_service.get_all()
+
+
+class UserModule(Module):
+    controllers = [UserController]
+    providers = [UserService]
+
+
+app = CloudBerry(__name__)
+router = Router(prefix="/users")
+router.add_controller(UserController)
+
+app.register_modules([UserModule])
+app.include_router(router)
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
+    app.run(port=5000)
 ```
-
-### 4. Run it
-
-```bash
-python example.py
-```
-
-Open `http://127.0.0.1:5000/` or `http://127.0.0.1:5000/hello?name=Rakib`.
-
-This quick start assumes the prototype source has been copied into the `cloudberry/` package. It is not an install-from-PyPI instruction; CloudBerry is not represented here as a published package.
-
-## HTTP methods
-
-An endpoint is registered with a method and a path:
-
-```python
-@app.endpoint("GET", "/items")
-def list_items(request):
-    return {"items": []}
-
-
-@app.endpoint("POST", "/items")
-def create_item(request):
-    return {"message": "Item created"}
-```
-
-Common methods:
-
-- `GET`: read a resource.
-- `POST`: create a resource or trigger an operation.
-- `PUT`: replace a resource.
-- `PATCH`: update part of a resource.
-- `DELETE`: remove a resource.
-- `HEAD`: request headers without a response body.
-- `OPTIONS`: ask which methods or options are supported.
-
-The prototype currently supports a limited method set. Automatic `HEAD` and `OPTIONS` behavior, custom methods, and complete protocol compliance are target features, not guarantees of the prototype.
-
-## Dynamic Routing
-
-Dynamic routing allows you to create endpoints with variable URL segments. You can use it when you need to access a specific resource using its ID or another identifier.
-
-### 1. Define a dynamic route
-
-Use curly braces `{}` to define a dynamic parameter in the route path.
-
-```python
-@app.endpoint("GET", "/students/{id}")
-def get_student(request: Request):
-    student_id = request.path_params["id"]
-
-    return {
-        "student_id": student_id
-    }
-```
-
-### 2. Access the route parameter
-
-Use `request.path_params` to access dynamic parameters.
-
-For example, requesting:
-
-```http
-GET /students/101
-```
-
-Returns:
-
-```json
-{
-    "student_id": "101"
-}
-```
-
-**Important:**
-- Route parameters are returned as strings.
-- Use `int()` when you need an integer value.
-- Use dictionary access syntax, such as `request.path_params["id"]`.
-
-### 3. Multiple dynamic parameters
-
-You can define multiple dynamic parameters in one route.
-
-```python
-@app.endpoint("GET", "/students/{student_id}/courses/{course_id}")
-def get_student_course(request: Request):
-    student_id = request.path_params["student_id"]
-    course_id = request.path_params["course_id"]
-
-    return {
-        "student_id": student_id,
-        "course_id": course_id
-    }
-```
-
-Example request:
-
-```http
-GET /students/101/courses/5
-```
-
-Response:
-
-```json
-{
-    "student_id": "101",
-    "course_id": "5"
-}
-```
-
-## Query Parameters
-
-Query parameters allow you to pass additional information through the URL without defining it in the route path.
-
-They are commonly used for searching, filtering, sorting, and pagination.
-
-### 1. Define an endpoint with query parameters
-
-Use `request.query()` to retrieve a query parameter.
-
-```python
-@app.endpoint("GET", "/students")
-def list_students(request: Request):
-    name = request.query("name", "All Students")
-
-    return {
-        "name": name
-    }
-```
-
-### 2. Send query parameters
-
-Example request:
-
-```http
-GET /students?name=Rakib
-```
-
-Response:
-
-```json
-{
-    "name": "Rakib"
-}
-```
-
-The second argument of `request.query()` is the default value. It is returned when the requested parameter does not exist.
-
-For example:
-
-```python
-name = request.query("name", "Unknown")
-```
-
-If the URL does not contain a `name` parameter, the value will be `"Unknown"`.
-
-### 3. Multiple query parameters
-
-You can retrieve multiple query parameters from the same URL.
-
-```python
-@app.endpoint("GET", "/students")
-def search_students(request: Request):
-    name = request.query("name", "")
-    department = request.query("department", "")
-    page = int(request.query("page", "1"))
-
-    return {
-        "name": name,
-        "department": department,
-        "page": page
-    }
-```
-
-Example request:
-
-```http
-GET /students?name=Rakib&department=CST&page=2
-```
-
-Response:
-
-```json
-{
-    "name": "Rakib",
-    "department": "CST",
-    "page": 2
-}
-```
-
-### Dynamic Routing vs Query Parameters
-
-| Feature | Dynamic Routing | Query Parameters |
-|---|---|---|
-| Purpose | Identify a specific resource | Filter or customize a request |
-| URL example | `/students/101` | `/students?name=Rakib` |
-| Access method | `request.path_params["id"]` | `request.query("name")` |
-| Defined in | Route path | URL query string |
-
-**Note:** Dynamic routing and query parameters are supported by the current CloudBerry prototype. Query parameter values and route parameters are strings by default, so convert and validate them when necessary.
 
 ## Documentation
 
-Start with [`docs/index.md`](docs/index.md). The guides explain the intended API and clearly label planned features. See [`TASK.md`](TASK.md), [`FEATURES_LIST.md`](FEATURES_LIST.md), and [`FOLDER_STRUCTURE.md`](FOLDER_STRUCTURE.md) for implementation planning.
+See [`Docs/README.md`](Docs/README.md) for the full documentation, guides, CRUD example, and production deployment instructions.
 
-## Development rules
+## Testing
 
-1. Keep the public API small and documented.
-2. Keep routing, HTTP, configuration, middleware, and integrations in separate modules.
-3. Do not store per-request data in global mutable variables.
-4. Use maintained libraries for HTTP serving, cryptography, parsing, and database drivers.
-5. Do not block the async event loop with synchronous I/O.
-6. Validate untrusted input and apply resource limits.
-7. Authentication does not replace authorization checks for each resource.
-8. Never log passwords, tokens, session IDs, or secret values.
-9. Add tests before marking a feature complete.
-10. Document limitations and breaking changes.
-
-## Security notice
-
-The current prototype is for local development and learning. It has not completed a security review and should not be used to handle public production traffic, credentials, or sensitive data.
+```bash
+pytest -v
+```
 
 ## License
 
-A license must be selected and added before public distribution. Do not assume this project is open source until a license file is present.
+MIT License — see [`LICENSE`](LICENSE).
